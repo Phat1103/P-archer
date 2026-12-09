@@ -1,0 +1,1571 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Emiya Archer Fitness Hub — Lịch Tập, BMI & Chuỗi</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #0b0f19;
+      color: #e2e8f0;
+    }
+    .card-hover {
+      transition: transform 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
+    }
+    .card-hover:hover {
+      transform: translateY(-2px);
+    }
+  </style>
+  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100 antialiased selection:bg-red-600/30">
+  <div class="mx-auto max-w-3xl px-4 py-5 sm:px-6 sm:py-8">
+    <!-- Header -->
+    <header class="mb-5 rounded-2xl border border-slate-800 bg-gradient-to-br from-slate-900 via-slate-900 to-red-950/40 p-5 shadow-lg">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex items-center gap-1.5 rounded-full border border-red-500/30 bg-red-500/10 px-2.5 py-0.5 text-xs font-semibold text-red-300">
+              65% Giảm cân • 35% Lên cơ
+            </span>
+            <span id="headerStreakBadge" class="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/15 px-2.5 py-0.5 text-xs font-bold text-amber-300">
+              🔥 0 ngày chuỗi
+            </span>
+            <button id="cloudSyncBtn" type="button" class="inline-flex items-center gap-1 rounded-full border border-slate-700 bg-slate-800/80 px-2.5 py-0.5 text-xs font-semibold text-slate-300 hover:border-sky-500/50 hover:text-sky-200">
+              ⚪ Cloud: Chưa bật
+            </button>
+          </div>
+          <h1 class="mt-2 text-xl font-extrabold tracking-tight text-white sm:text-2xl">
+            Emiya Archer Fitness Hub
+          </h1>
+          <p class="mt-1 text-xs text-slate-400 sm:text-sm">
+            2 set chính/bài (6–8 reps thất bại) • Cardio mỗi buổi • Theo dõi cân nặng & BMI
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            id="backupBtn"
+            type="button"
+            class="rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/25"
+          >
+            Lưu / Khôi phục
+          </button>
+          <button
+            id="resetProgressBtn"
+            type="button"
+            class="rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs font-medium text-slate-300 hover:border-red-500/50 hover:text-white"
+          >
+            Đặt lại tuần
+          </button>
+        </div>
+      </div>
+
+      <!-- Quick KPI Strip -->
+      <div class="mt-4 grid grid-cols-3 gap-2.5 text-center sm:gap-3">
+        <div class="rounded-xl border border-slate-800/90 bg-slate-950/60 px-2 py-2">
+          <p class="text-[11px] text-slate-400">Cân nặng</p>
+          <p id="kpiWeight" class="text-sm font-bold text-white sm:text-base">-- kg</p>
+        </div>
+        <div class="rounded-xl border border-slate-800/90 bg-slate-950/60 px-2 py-2">
+          <p class="text-[11px] text-slate-400">Chỉ số BMI</p>
+          <p id="kpiBmi" class="text-sm font-bold text-amber-300 sm:text-base">--</p>
+        </div>
+        <div class="rounded-xl border border-slate-800/90 bg-slate-950/60 px-2 py-2">
+          <p class="text-[11px] text-slate-400">Tổng buổi tập</p>
+          <p id="kpiSessions" class="text-sm font-bold text-emerald-300 sm:text-base">0 buổi</p>
+        </div>
+      </div>
+
+      <!-- Weekly Progress -->
+      <div class="mt-4">
+        <div class="mb-1.5 flex items-center justify-between text-xs text-slate-400">
+          <span>Tiến độ hoàn thành tuần</span>
+          <span id="weeklyProgressText" class="font-semibold text-red-300">0 / 0 bài</span>
+        </div>
+        <div class="h-2 w-full overflow-hidden rounded-full bg-slate-800">
+          <div id="weeklyProgressBar" class="h-full rounded-full bg-gradient-to-r from-red-600 to-amber-500 transition-all duration-300" style="width: 0%"></div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Primary Tab Navigation -->
+    <div id="mainTabs" class="mb-5 grid grid-cols-2 gap-2 rounded-2xl border border-slate-800 bg-slate-900/80 p-1.5 sm:grid-cols-4">
+      <button type="button" data-tab="schedule" class="tab-btn rounded-xl px-3 py-2 text-xs font-semibold transition-colors">
+        📅 Lịch tập
+      </button>
+      <button type="button" data-tab="auto" class="tab-btn rounded-xl px-3 py-2 text-xs font-semibold transition-colors">
+        ⚡ Tự xếp hôm nay
+      </button>
+      <button type="button" data-tab="body" class="tab-btn rounded-xl px-3 py-2 text-xs font-semibold transition-colors">
+        ⚖️ Cân nặng & BMI
+      </button>
+      <button type="button" data-tab="history" class="tab-btn rounded-xl px-3 py-2 text-xs font-semibold transition-colors">
+        🔥 Lịch sử & Chuỗi
+      </button>
+    </div>
+
+    <!-- Floating Rest Timer Banner (when active) -->
+    <div id="timerBanner" class="mb-5 hidden items-center justify-between rounded-2xl border border-amber-500/40 bg-amber-950/30 px-4 py-3 shadow-md">
+      <div class="flex items-center gap-3">
+        <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/20 text-amber-300">
+          <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="12" cy="13" r="8"></circle>
+            <path d="M12 9v4l2 2M9 3h6"></path>
+          </svg>
+        </div>
+        <div>
+          <p class="text-xs font-medium text-amber-200/80" id="timerLabel">Đang nghỉ giữa set</p>
+          <p class="text-xl font-extrabold tabular-nums text-white" id="timerDisplay">02:30</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="timerToggleBtn" type="button" class="rounded-lg bg-amber-500/20 px-3 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-500/30">
+          Tạm dừng
+        </button>
+        <button id="timerStopBtn" type="button" class="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-700">
+          Dừng
+        </button>
+      </div>
+    </div>
+
+    <!-- Breadcrumb / Navigation (Schedule 3-level drilldown) -->
+    <nav id="breadcrumbNav" class="mb-4 hidden items-center gap-2 text-xs font-medium text-slate-400">
+      <button id="backToWeekBtn" type="button" class="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-slate-200 hover:border-slate-700 hover:bg-slate-800">
+        ← Cả tuần
+      </button>
+      <span id="breadcrumbSep1" class="hidden text-slate-600">/</span>
+      <button id="backToDayBtn" type="button" class="hidden rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-slate-200 hover:border-slate-700 hover:bg-slate-800"></button>
+      <span id="breadcrumbSep2" class="hidden text-slate-600">/</span>
+      <span id="breadcrumbCurrent" class="hidden truncate font-semibold text-red-300"></span>
+    </nav>
+
+    <!-- Main Dynamic View Container -->
+    <main id="appContent"></main>
+
+    <!-- Backup / Restore Modal -->
+    <div id="backupModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+      <div class="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-2xl">
+        <div class="flex items-center justify-between">
+          <h3 class="text-base font-bold text-white">Lưu & Khôi phục toàn bộ dữ liệu</h3>
+          <button id="closeBackupModalBtn" type="button" class="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white">✕</button>
+        </div>
+        <p class="mt-1.5 text-xs leading-relaxed text-slate-400">
+          Khi chạy trên VS Code (Live Server), dữ liệu tự lưu vào trình duyệt. Bạn cũng có thể sao chép mã hoặc tải file JSON để chuyển sang máy/điện thoại khác.
+        </p>
+
+        <div class="mt-4">
+          <label class="mb-1 block text-xs font-semibold text-slate-300">Mã sao lưu dữ liệu</label>
+          <textarea id="progressCodeInput" rows="3" class="w-full rounded-xl border border-slate-700 bg-slate-950 p-2.5 font-mono text-xs text-amber-200 focus:border-amber-500 focus:outline-none" placeholder="Dán mã sao lưu vào đây để khôi phục..."></textarea>
+        </div>
+
+        <div class="mt-3 flex flex-wrap gap-2">
+          <button id="copyCodeBtn" type="button" class="flex-1 rounded-xl bg-amber-500/20 px-3 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/30">
+            📋 Sao chép mã
+          </button>
+          <button id="restoreCodeBtn" type="button" class="flex-1 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-500">
+            ↻ Khôi phục từ mã
+          </button>
+        </div>
+
+        <div class="mt-3 flex flex-wrap gap-2 border-t border-slate-800 pt-3">
+          <button id="downloadBackupBtn" type="button" class="flex-1 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700">
+            ⬇ Tải file sao lưu (.json)
+          </button>
+          <label class="flex-1 cursor-pointer rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-center text-xs font-medium text-slate-200 hover:bg-slate-700">
+            ⬆ Nạp file (.json)
+            <input id="uploadBackupInput" type="file" accept=".json,application/json" class="hidden" />
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <!-- Cloud Sync Config Modal -->
+    <div id="cloudModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+      <div class="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-2xl">
+        <div class="flex items-center justify-between">
+          <h3 class="text-base font-bold text-white">☁️ Đồng bộ Cloud (Firebase)</h3>
+          <button id="closeCloudModalBtn" type="button" class="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white">✕</button>
+        </div>
+        <p class="mt-1.5 text-xs leading-relaxed text-slate-400">
+          Dán đoạn <code class="text-sky-300">firebaseConfig</code> (dạng JSON hoặc object JS) và đặt chung <strong>Mã phòng (Sync ID)</strong> trên cả máy tính và điện thoại để tự động đồng bộ.
+        </p>
+        <div class="mt-3">
+          <label class="mb-1 block text-xs font-semibold text-slate-300">Mã đồng bộ (Sync ID)</label>
+          <input id="syncIdInput" type="text" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-semibold text-white focus:border-sky-500 focus:outline-none" placeholder="Ví dụ: archer_user_01" />
+        </div>
+        <div class="mt-3">
+          <label class="mb-1 block text-xs font-semibold text-slate-300">Dán firebaseConfig vào đây</label>
+          <textarea id="firebaseConfigInput" rows="5" class="w-full rounded-xl border border-slate-700 bg-slate-950 p-2.5 font-mono text-[11px] text-sky-200 focus:border-sky-500 focus:outline-none" placeholder='{"apiKey": "...", "authDomain": "...", "projectId": "..."}'></textarea>
+        </div>
+        <div class="mt-4 flex flex-wrap gap-2">
+          <button id="saveCloudConfigBtn" type="button" class="flex-1 rounded-xl bg-sky-600 px-3 py-2 text-xs font-bold text-white hover:bg-sky-500">
+            ☁️ Kết nối & Đồng bộ ngay
+          </button>
+          <button id="disconnectCloudBtn" type="button" class="rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-300 hover:bg-slate-700">
+            Ngắt kết nối
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast" class="pointer-events-none fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-xl border border-slate-700 bg-slate-900/95 px-4 py-2.5 text-xs font-medium text-white opacity-0 shadow-xl transition-opacity duration-200"></div>
+  </div>
+
+  <script>
+    const WORKOUT_PLAN = [
+      {
+        id: 'mon',
+        jsDay: 1,
+        dayName: 'Thứ 2',
+        badge: 'Rảnh • 85–100p',
+        badgeColor: 'red',
+        isRest: false,
+        sessionTitle: 'Leg Day A',
+        sessionSubtitle: 'Chân 1 — Đùi trước & Tổng thể + Cardio đốt mỡ',
+        duration: '85 – 100 phút',
+        warmupNote: 'Khởi động: 3–4 cái Burpee chuẩn form + 1–2 set tạ nhẹ (8–10 reps) trước bài đầu.',
+        exercises: [
+          { id: 'mon-1', name: 'Squat (Barbell hoặc Hack Squat)', sets: '2 set chính', reps: '6–8 reps (RIR 0–1)', restSec: 180, restLabel: 'Nghỉ 3 phút', note: 'Xuống sâu kiểm soát, giữ lưng thẳng.' },
+          { id: 'mon-2', name: 'Leg Press (Đạp đùi)', sets: '2 set chính', reps: '6–8 reps (Thất bại)', restSec: 180, restLabel: 'Nghỉ 3 phút', note: 'Không khóa khớp gối ở điểm cao nhất.' },
+          { id: 'mon-3', name: 'Seated / Lying Leg Curl (Móc đùi sau)', sets: '2 set chính', reps: '6–8 reps (Thất bại)', restSec: 120, restLabel: 'Nghỉ 2 phút', note: 'Siết chặt đùi sau 1 giây ở điểm co.' },
+          { id: 'mon-4', name: 'Leg Extension (Đá đùi trước)', sets: '2 set chính', reps: '6–8 reps (Thất bại)', restSec: 90, restLabel: 'Nghỉ 90 giây', note: 'Thả tạ chậm 2–3 giây.' },
+          { id: 'mon-5', name: 'Standing Calf Raise (Nhón bắp chân)', sets: '2 set chính', reps: '6–8 reps (Thất bại)', restSec: 90, restLabel: 'Nghỉ 90 giây', note: 'Giữ 1 giây ở điểm căng nhất dưới đáy.' },
+          { id: 'mon-c1', isCardio: true, name: 'Cardio 1: Đi bộ dốc máy chạy (Incline Walk)', sets: '1 hiệp', reps: '20 phút', restSec: 0, restLabel: 'Độ dốc 6–8% • 4.5 km/h', note: 'Thả lỏng cơ chân và đốt mỡ bền bỉ.' },
+          { id: 'mon-c2', isCardio: true, name: 'Cardio 2: Đạp xe chậm phục hồi (Cool-down Bike)', sets: '1 hiệp', reps: '10 phút', restSec: 0, restLabel: 'Kháng lực nhẹ', note: 'Giúp giảm đau mỏi cơ đùi ngày hôm sau.' }
+        ]
+      },
+      {
+        id: 'tue',
+        jsDay: 2,
+        dayName: 'Thứ 3',
+        badge: 'Bận • Dưới 1 tiếng',
+        badgeColor: 'amber',
+        isRest: false,
+        sessionTitle: 'Push Day (Nhanh gọn)',
+        sessionSubtitle: 'Ngực – Vai giữa – Tay sau + Cardio HIIT ngắn',
+        duration: '45 – 55 phút',
+        warmupNote: 'Khởi động: 3–4 cái Burpee chuẩn form + xoay khớp vai kỹ + 1–2 set đẩy nhẹ.',
+        exercises: [
+          { id: 'tue-1', name: 'Incline Dumbbell Press (Đẩy ngực trên tạ đơn)', sets: '2 set chính', reps: '6–8 reps (Thất bại)', restSec: 150, restLabel: 'Nghỉ 2.5 phút', note: 'Tạo độ đầy phần ngực trên giống dáng Archer.' },
+          { id: 'tue-2', name: 'Flat Machine Chest Press (Đẩy ngực ngang máy)', sets: '2 set chính', reps: '6–8 reps (Thất bại)', restSec: 120, restLabel: 'Nghỉ 2 phút', note: 'Ép ngực vào giữa, không nhún vai.' },
+          { id: 'tue-3', name: 'Dumbbell Lateral Raise (Bay vai giữa)', sets: '2 set chính', reps: '6–8 reps (Thất bại)', restSec: 90, restLabel: 'Nghỉ 90 giây', note: 'Bài chủ lực tạo khung vai rộng.' },
+          { id: 'tue-4', name: 'Overhead Cable Tricep Extension (Duỗi tay sau qua đầu)', sets: '2 set chính', reps: '6–8 reps (Thất bại)', restSec: 90, restLabel: 'Nghỉ 90 giây', note: 'Căng hết đầu dài tay sau.' },
+          { id: 'tue-c1', isCardio: true, name: 'Cardio 1: Jumping Jacks + Mountain Climbers', sets: '3 vòng', reps: '30s tập / 30s nghỉ', restSec: 30, restLabel: 'Tổng 6 phút', note: 'Đốt calo nhanh cho ngày ít thời gian.' },
+          { id: 'tue-c2', isCardio: true, name: 'Cardio 2: Nhảy dây hoặc Chạy nước rút nhẹ', sets: '1 hiệp', reps: '5 – 8 phút', restSec: 0, restLabel: 'Tốc độ vừa', note: 'Kết thúc buổi gọn dưới 55 phút.' }
+        ]
+      },
+      {
+        id: 'wed',
+        jsDay: 3,
+        dayName: 'Thứ 4',
+        badge: 'Rảnh • 90–105p',
+        badgeColor: 'emerald',
+        isRest: false,
+        sessionTitle: 'Pull Day (V-Taper)',
+        sessionSubtitle: 'Lưng xô chữ V – Vai sau – Tay trước + Cardio',
+        duration: '90 – 105 phút',
+        warmupNote: 'Khởi động: 3–4 cái Burpee chuẩn form + 1–2 set kéo xô nhẹ làm nóng khuỷu tay.',
+        exercises: [
+          { id: 'wed-1', name: 'Weighted Pull-Ups / Lat Pulldown (Kéo xô rộng tay)', sets: '2 set chính', reps: '6–8 reps (Thất bại)', restSec: 180, restLabel: 'Nghỉ 3 phút', note: 'Mở rộng lưng xô tạo dáng chữ V.' },
+          { id: 'wed-2', name: 'Chest-Supported Row / Barbell Row (Kéo lưng dày)', sets: '2 set chính', reps: '6–8 reps (Thất bại)', restSec: 150, restLabel: 'Nghỉ 2.5 phút', note: 'Khép bả vai ở điểm cuối.' },
+          { id: 'wed-3', name: 'Close-Grip Lat Pulldown (Kéo xô tay hẹp)', sets: '2 set chính', reps: '6–8 reps (Thất bại)', restSec: 120, restLabel: 'Nghỉ 2 phút', note: 'Kéo về phía ngực dưới.' },
+          { id: 'wed-4', name: 'Face Pull / Rear Delt Fly (Vai sau)', sets: '2 set chính', reps: '6–8 reps (Thất bại)', restSec: 90, restLabel: 'Nghỉ 90 giây', note: 'Giúp vai tròn 3D và giữ tư thế thẳng.' },
+          { id: 'wed-5', name: 'Incline Dumbbell Curl (Cuốn tay trước ghế dốc)', sets: '2 set chính', reps: '6–8 reps (Thất bại)', restSec: 90, restLabel: 'Nghỉ 90 giây', note: 'Không đung đưa thân người.' },
+          { id: 'wed-6', name: 'Hammer Curl (Cuốn tay búa)', sets: '2 set chính', reps: '6–8 reps (Thất bại)', restSec: 90, restLabel: 'Nghỉ 90 giây', note: 'Phát triển cẳng tay săn chắc.' },
+          { id: 'wed-c1', isCardio: true, name: 'Cardio 1: Máy chèo thuyền (Rowing Machine)', sets: '1 hiệp', reps: '15 phút', restSec: 0, restLabel: 'Nhịp tim 135–145 bpm', note: 'Tăng sức bền lưng & đốt mỡ mạnh.' },
+          { id: 'wed-c2', isCardio: true, name: 'Cardio 2: Đi bộ dốc (Incline Walk)', sets: '1 hiệp', reps: '15 phút', restSec: 0, restLabel: 'Độ dốc 10% • 4.8 km/h', note: 'Hoàn thành 30 phút cardio cuối buổi.' }
+        ]
+      },
+      {
+        id: 'thu',
+        jsDay: 4,
+        dayName: 'Thứ 5',
+        badge: 'Bận • Dưới 1 tiếng',
+        badgeColor: 'amber',
+        isRest: false,
+        sessionTitle: 'Upper B & Core',
+        sessionSubtitle: 'Vai rộng – Ngực trên – Tay sau – Bụng + Cardio',
+        duration: '45 – 55 phút',
+        warmupNote: 'Khởi động: 3–4 cái Burpee chuẩn form + 1–2 set đẩy vai nhẹ.',
+        exercises: [
+          { id: 'thu-1', name: 'Overhead Dumbbell / Machine Press (Đẩy vai)', sets: '2 set chính', reps: '6–8 reps (Thất bại)', restSec: 150, restLabel: 'Nghỉ 2.5 phút', note: 'Gồng chặt bụng khi đẩy qua đầu.' },
+          { id: 'thu-2', name: 'Cable Chest Fly (Ép ngực cáp)', sets: '2 set chính', reps: '6–8 reps (Thất bại)', restSec: 90, restLabel: 'Nghỉ 90 giây', note: 'Siết đường rãnh ngực.' },
+          { id: 'thu-3', name: 'Cable Lateral Raise (Bay vai cáp từng tay)', sets: '2 set chính', reps: '6–8 reps (Thất bại)', restSec: 75, restLabel: 'Nghỉ 75 giây', note: 'Áp lực liên tục vào vai giữa.' },
+          { id: 'thu-4', name: 'Tricep Rope Pushdown (Đẩy cáp tay sau)', sets: '2 set chính', reps: '6–8 reps (Thất bại)', restSec: 75, restLabel: 'Nghỉ 75 giây', note: 'Khóa khuỷu tay sát sườn.' },
+          { id: 'thu-5', name: 'Hanging Leg Raise (Treo xà đá bụng)', sets: '2 set chính', reps: 'Tối đa reps (Thất bại)', restSec: 60, restLabel: 'Nghỉ 60 giây', note: 'Cuộn xương chậu lên, không vung chân.' },
+          { id: 'thu-c1', isCardio: true, name: 'Cardio 1: Đạp xe cường độ cao ngắt quãng (HIIT Bike)', sets: '5 hiệp', reps: '30s nhanh / 45s chậm', restSec: 45, restLabel: 'Tổng 7–8 phút', note: 'Siêu tiết kiệm thời gian cho Thứ 5.' }
+        ]
+      },
+      {
+        id: 'fri',
+        jsDay: 5,
+        dayName: 'Thứ 6',
+        badge: 'Nghỉ hoàn toàn',
+        badgeColor: 'slate',
+        isRest: true,
+        sessionTitle: 'Rest & Recovery',
+        sessionSubtitle: 'Nghỉ ngơi hoàn toàn — Không tập tạ hay Cardio nặng',
+        duration: '0 phút',
+        warmupNote: 'Ngày nghỉ giúp hệ thần kinh và cơ bắp hồi phục sau 4 ngày tập ngưỡng thất bại (vẫn giữ chuỗi Streak nếu tuân thủ lịch!).',
+        exercises: []
+      },
+      {
+        id: 'sat',
+        jsDay: 6,
+        dayName: 'Thứ 7',
+        badge: 'Rảnh • 90–110p',
+        badgeColor: 'emerald',
+        isRest: false,
+        sessionTitle: 'Leg Day B & Arms',
+        sessionSubtitle: 'Chân 2 (Đùi sau & Mông) + Tay + Cardio',
+        duration: '90 – 110 phút',
+        warmupNote: 'Khởi động: 3–4 cái Burpee chuẩn form + 1–2 set RDL tạ nhẹ làm nóng lưng dưới.',
+        exercises: [
+          { id: 'sat-1', name: 'Romanian Deadlift (RDL)', sets: '2 set chính', reps: '6–8 reps (RIR 1)', restSec: 180, restLabel: 'Nghỉ 3 phút', note: 'Đẩy hông ra sau, giữ thanh đòn sát chân.' },
+          { id: 'sat-2', name: 'Bulgarian Split Squat (Chùng chân trên bục)', sets: '2 set chính', reps: '6–8 reps/chân (Thất bại)', restSec: 150, restLabel: 'Nghỉ 2.5 phút', note: 'Cắt nét đùi và mông rất hiệu quả.' },
+          { id: 'sat-3', name: 'Hip Thrust / Glute Machine (Đẩy hông)', sets: '2 set chính', reps: '6–8 reps (Thất bại)', restSec: 120, restLabel: 'Nghỉ 2 phút', note: 'Giữ đỉnh 1 giây mỗi rep.' },
+          { id: 'sat-4', name: 'Preacher Curl (Cuốn tay trước trên bục)', sets: '2 set chính', reps: '6–8 reps (Thất bại)', restSec: 90, restLabel: 'Nghỉ 90 giây', note: 'Cô lập hoàn toàn bắp tay trước.' },
+          { id: 'sat-5', name: 'Dips (Xà kép tay sau / ngực dưới)', sets: '2 set chính', reps: '6–8 reps (Thất bại)', restSec: 120, restLabel: 'Nghỉ 2 phút', note: 'Có thể đeo thêm tạ nếu đã quá nhẹ.' },
+          { id: 'sat-c1', isCardio: true, name: 'Cardio 1: Máy leo cầu thang (Stairmaster)', sets: '1 hiệp', reps: '15 phút', restSec: 0, restLabel: 'Tốc độ vừa', note: 'Đốt mỡ cực mạnh và làm săn cơ mông đùi.' },
+          { id: 'sat-c2', isCardio: true, name: 'Cardio 2: Đi bộ dốc thả lỏng', sets: '1 hiệp', reps: '15 phút', restSec: 0, restLabel: 'Độ dốc 8% • 4.5 km/h', note: 'Hoàn tất 30 phút đốt mỡ cuối tuần.' }
+        ]
+      },
+      {
+        id: 'sun',
+        jsDay: 0,
+        dayName: 'Chủ nhật',
+        badge: 'Rảnh • 60–80p',
+        badgeColor: 'emerald',
+        isRest: false,
+        sessionTitle: 'Core & Fat-Burn Zone 2',
+        sessionSubtitle: 'Bụng sắc nét + Cardio đốt mỡ chuyên sâu',
+        duration: '60 – 80 phút',
+        warmupNote: 'Khởi động: 3–4 cái Burpee chuẩn form + giãn cơ nhẹ phần hông & lưng.',
+        exercises: [
+          { id: 'sun-1', name: 'Cable Crunch (Gập bụng cáp nặng)', sets: '2 set chính', reps: '6–8 reps (Thất bại)', restSec: 90, restLabel: 'Nghỉ 90 giây', note: 'Cuộn cột sống, không gập bằng hông.' },
+          { id: 'sun-2', name: 'Ab Wheel Rollout / Weighted Plank', sets: '2 set chính', reps: 'Đến ngưỡng thất bại', restSec: 90, restLabel: 'Nghỉ 90 giây', note: 'Giữ lưng không võng.' },
+          { id: 'sun-c1', isCardio: true, name: 'Cardio 1: Đi bộ nhanh / Chạy bộ nhẹ Zone 2', sets: '1 hiệp', reps: '30 phút', restSec: 0, restLabel: 'Nhịp tim 125–138 bpm', note: 'Đốt mỡ thuần túy không gây quá tải chân.' },
+          { id: 'sun-c2', isCardio: true, name: 'Cardio 2: Đạp xe hoặc Elliptical', sets: '1 hiệp', reps: '20 phút', restSec: 0, restLabel: 'Cường độ vừa', note: 'Tăng tổng thâm hụt calo cho tuần mới.' }
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // DÁN FIREBASE CONFIG CỦA BẠN VÀO ĐÂY (khi chỉnh trực tiếp trong VS Code):
+    // =========================================================================
+    const DEFAULT_FIREBASE_CONFIG = {
+      apiKey: "AIzaSyBrDe27MNzjaDufxGiweNgfq0KKLn3DrXM",
+      authDomain: "p-archer.firebaseapp.com",
+      projectId: "p-archer",
+      storageBucket: "p-archer.firebasestorage.app",
+      messagingSenderId: "21769394607",
+      appId: "1:21769394607:web:4a3edc998fa4648352b75a",
+      measurementId: "G-9KM09RSN58"
+    };
+    const DEFAULT_SYNC_ID = "archer_main_profile";
+
+    const STORAGE_KEY = 'archer_fitness_hub_v2';
+    const CLOUD_CFG_KEY = 'archer_firebase_cfg_v1';
+    const LEGACY_KEY = 'archer_workout_completed_v1';
+
+    function todayISO() {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function getDefaultState() {
+      return {
+        activeTab: 'schedule', // 'schedule' | 'auto' | 'body' | 'history'
+        view: 'week',          // 'week' | 'day' | 'exercises'
+        selectedDayId: null,
+        completed: {},
+        profile: {
+          heightCm: 173,
+          targetWeightKg: 66
+        },
+        weights: [
+          // User can add/delete; starts empty or with today's prompt
+        ],
+        history: [
+          // { id, date, dayId, dayName, sessionTitle, exercisesDone, cardioDone, weightKg }
+        ],
+        autoConfig: {
+          dayId: WORKOUT_PLAN.find(d => d.jsDay === new Date().getDay())?.id || 'mon',
+          timeMins: 90,
+          energy: 'high'
+        }
+      };
+    }
+
+    let state = getDefaultState();
+
+    function loadState() {
+      try {
+        if (window.location.hash && window.location.hash.startsWith('#data=')) {
+          const parsed = JSON.parse(decodeURIComponent(escape(atob(window.location.hash.slice(6)))));
+          state = { ...getDefaultState(), ...parsed };
+          return;
+        }
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          state = { ...getDefaultState(), ...JSON.parse(saved) };
+          return;
+        }
+        const legacy = localStorage.getItem(LEGACY_KEY);
+        if (legacy) {
+          state.completed = JSON.parse(legacy) || {};
+        }
+      } catch (e) {}
+    }
+
+    let cloudDb = null;
+    let cloudUnsubscribe = null;
+    let isApplyingRemote = false;
+
+    function getSyncPayload() {
+      return {
+        completed: state.completed,
+        profile: state.profile,
+        weights: state.weights,
+        history: state.history,
+        updatedAt: Date.now()
+      };
+    }
+
+    function getSavedCloudSettings() {
+      try {
+        const raw = localStorage.getItem(CLOUD_CFG_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      if (DEFAULT_FIREBASE_CONFIG.apiKey && DEFAULT_FIREBASE_CONFIG.projectId) {
+        return { config: DEFAULT_FIREBASE_CONFIG, syncId: DEFAULT_SYNC_ID };
+      }
+      return null;
+    }
+
+    function updateCloudBadge(statusText, connected) {
+      const btn = document.getElementById('cloudSyncBtn');
+      if (!btn) return;
+      btn.textContent = statusText;
+      if (connected) {
+        btn.className = 'inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25';
+      } else {
+        btn.className = 'inline-flex items-center gap-1 rounded-full border border-slate-700 bg-slate-800/80 px-2.5 py-0.5 text-xs font-semibold text-slate-300 hover:border-sky-500/50 hover:text-sky-200';
+      }
+    }
+
+    function pushToCloud() {
+      if (!cloudDb || isApplyingRemote) return;
+      const settings = getSavedCloudSettings();
+      if (!settings || !settings.syncId) return;
+      try {
+        cloudDb.collection('archer_fitness').doc(settings.syncId).set(getSyncPayload(), { merge: true }).catch(() => {});
+      } catch (e) {}
+    }
+
+    function initFirebaseSync() {
+      const settings = getSavedCloudSettings();
+      if (!settings || !settings.config || !settings.config.apiKey || typeof firebase === 'undefined') {
+        updateCloudBadge('⚪ Cloud: Chưa bật', false);
+        return;
+      }
+      try {
+        if (!firebase.apps.length) {
+          firebase.initializeApp(settings.config);
+        }
+        cloudDb = firebase.firestore();
+        if (cloudUnsubscribe) cloudUnsubscribe();
+        updateCloudBadge('🟢 Cloud: Đang đồng bộ', true);
+
+        const docRef = cloudDb.collection('archer_fitness').doc(settings.syncId || DEFAULT_SYNC_ID);
+        cloudUnsubscribe = docRef.onSnapshot((doc) => {
+          if (!doc.exists) {
+            pushToCloud();
+            return;
+          }
+          const remote = doc.data();
+          if (!remote) return;
+          isApplyingRemote = true;
+          state.completed = remote.completed || state.completed;
+          state.profile = remote.profile || state.profile;
+          state.weights = Array.isArray(remote.weights) ? remote.weights : state.weights;
+          state.history = Array.isArray(remote.history) ? remote.history : state.history;
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          } catch (e) {}
+          // Cloud Modal Handlers
+    const cloudModal = document.getElementById('cloudModal');
+    const syncIdInput = document.getElementById('syncIdInput');
+    const firebaseConfigInput = document.getElementById('firebaseConfigInput');
+
+    function parseConfigInput(text) {
+      const cleaned = text.trim()
+        .replace(/^const\s+firebaseConfig\s*=\s*/i, '')
+        .replace(/;\s*$/, '')
+        .replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":')
+        .replace(/'/g, '"');
+      return JSON.parse(cleaned);
+    }
+
+    function openCloudModal() {
+      const current = getSavedCloudSettings();
+      syncIdInput.value = (current && current.syncId) || DEFAULT_SYNC_ID;
+      firebaseConfigInput.value = (current && current.config) ? JSON.stringify(current.config, null, 2) : '';
+      cloudModal.classList.remove('hidden');
+      cloudModal.classList.add('flex');
+    }
+
+    function closeCloudModal() {
+      cloudModal.classList.add('hidden');
+      cloudModal.classList.remove('flex');
+    }
+
+    document.getElementById('cloudSyncBtn').addEventListener('click', openCloudModal);
+    document.getElementById('closeCloudModalBtn').addEventListener('click', closeCloudModal);
+    cloudModal.addEventListener('click', (e) => {
+      if (e.target === cloudModal) closeCloudModal();
+    });
+
+    document.getElementById('saveCloudConfigBtn').addEventListener('click', () => {
+      try {
+        const cfg = parseConfigInput(firebaseConfigInput.value);
+        const syncId = (syncIdInput.value || DEFAULT_SYNC_ID).trim();
+        if (!cfg.apiKey || !cfg.projectId) {
+          showToast('Thiếu apiKey hoặc projectId trong firebaseConfig!');
+          return;
+        }
+        try {
+          localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify({ config: cfg, syncId }));
+        } catch (e) {}
+        closeCloudModal();
+        initFirebaseSync();
+        pushToCloud();
+        showToast('Đã kết nối Firebase Cloud!');
+      } catch (e) {
+        showToast('Định dạng firebaseConfig chưa đúng!');
+      }
+    });
+
+    document.getElementById('disconnectCloudBtn').addEventListener('click', () => {
+      if (cloudUnsubscribe) cloudUnsubscribe();
+      cloudUnsubscribe = null;
+      cloudDb = null;
+      try {
+        localStorage.removeItem(CLOUD_CFG_KEY);
+      } catch (e) {}
+      updateCloudBadge('⚪ Cloud: Chưa bật', false);
+      closeCloudModal();
+      showToast('Đã ngắt kết nối Cloud.');
+    });
+
+    render();
+    initFirebaseSync();
+          isApplyingRemote = false;
+        }, () => {
+          updateCloudBadge('🟠 Cloud: Lỗi kết nối', false);
+        });
+      } catch (e) {
+        updateCloudBadge('🟠 Cloud: Lỗi cấu hình', false);
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+      try {
+        const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(getSyncPayload()))));
+        history.replaceState(null, '', '#data=' + encoded);
+      } catch (e) {}
+      pushToCloud();
+    }
+
+    loadState();
+
+    // Rest Timer
+    let timerInterval = null;
+    let timerRemaining = 0;
+    let timerRunning = false;
+
+    function playBeep() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        gain.gain.setValueAtTime(0.15, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.4);
+      } catch (e) {}
+    }
+
+    function formatTime(sec) {
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function startTimer(seconds, label) {
+      if (timerInterval) clearInterval(timerInterval);
+      timerRemaining = seconds;
+      timerRunning = true;
+      document.getElementById('timerLabel').textContent = label || 'Đang nghỉ giữa set';
+      document.getElementById('timerDisplay').textContent = formatTime(timerRemaining);
+      document.getElementById('timerToggleBtn').textContent = 'Tạm dừng';
+      const banner = document.getElementById('timerBanner');
+      banner.classList.remove('hidden');
+      banner.classList.add('flex');
+
+      timerInterval = setInterval(() => {
+        if (!timerRunning) return;
+        timerRemaining -= 1;
+        document.getElementById('timerDisplay').textContent = formatTime(Math.max(0, timerRemaining));
+        if (timerRemaining <= 0) {
+          clearInterval(timerInterval);
+          timerInterval = null;
+          timerRunning = false;
+          playBeep();
+          showToast('Hết giờ nghỉ! Vào set tiếp theo thôi.');
+          document.getElementById('timerToggleBtn').textContent = 'Xong';
+        }
+      }, 1000);
+    }
+
+    function stopTimer() {
+      if (timerInterval) clearInterval(timerInterval);
+      timerInterval = null;
+      timerRunning = false;
+      const banner = document.getElementById('timerBanner');
+      banner.classList.add('hidden');
+      banner.classList.remove('flex');
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.remove('opacity-0');
+      toast.classList.add('opacity-100');
+      setTimeout(() => {
+        toast.classList.remove('opacity-100');
+        toast.classList.add('opacity-0');
+      }, 2400);
+    }
+
+    // Calculations: BMI, Weights, Streak
+    function getLatestWeight() {
+      if (!state.weights.length) return null;
+      const sorted = [...state.weights].sort((a, b) => b.date.localeCompare(a.date));
+      return sorted[0];
+    }
+
+    function calcBMI(weightKg, heightCm) {
+      if (!weightKg || !heightCm || heightCm <= 0) return null;
+      const h = heightCm / 100;
+      const bmi = weightKg / (h * h);
+      let category = 'Bình thường';
+      let color = 'text-emerald-300';
+      if (bmi < 18.5) {
+        category = 'Thiếu cân';
+        color = 'text-sky-300';
+      } else if (bmi < 23) {
+        category = 'Bình thường (Chuẩn châu Á)';
+        color = 'text-emerald-300';
+      } else if (bmi < 25) {
+        category = 'Thừa cân nhẹ';
+        color = 'text-amber-300';
+      } else {
+        category = 'Thừa cân / Béo phì';
+        color = 'text-red-400';
+      }
+      return { value: bmi.toFixed(1), category, color };
+    }
+
+    function calcStreaks() {
+      if (!state.history.length) return { current: 0, best: 0 };
+      const uniqueDates = [...new Set(state.history.map(h => h.date))].sort();
+      if (!uniqueDates.length) return { current: 0, best: 0 };
+
+      let best = 1;
+      let run = 1;
+      for (let i = 1; i < uniqueDates.length; i++) {
+        const prev = new Date(uniqueDates[i - 1] + 'T00:00:00');
+        const curr = new Date(uniqueDates[i] + 'T00:00:00');
+        const diffDays = Math.round((curr - prev) / 86400000);
+        // Allow 1 rest day gap (e.g., Friday rest day) without breaking streak!
+        if (diffDays === 1 || diffDays === 2) {
+          run += 1;
+        } else {
+          run = 1;
+        }
+        if (run > best) best = run;
+      }
+
+      const lastDate = new Date(uniqueDates[uniqueDates.length - 1] + 'T00:00:00');
+      const today = new Date(todayISO() + 'T00:00:00');
+      const gapFromToday = Math.round((today - lastDate) / 86400000);
+      const current = gapFromToday <= 2 ? run : 0;
+      return { current, best };
+    }
+
+    function getDayStats(day) {
+      if (day.isRest) return { done: 0, total: 0 };
+      const total = day.exercises.length;
+      const done = day.exercises.filter(ex => !!state.completed[ex.id]).length;
+      return { done, total };
+    }
+
+    function updateHeaderKPIs() {
+      let total = 0;
+      let done = 0;
+      WORKOUT_PLAN.forEach(d => {
+        const s = getDayStats(d);
+        total += s.total;
+        done += s.done;
+      });
+      const pct = total ? Math.round((done / total) * 100) : 0;
+      document.getElementById('weeklyProgressText').textContent = `${done} / ${total} bài (${pct}%)`;
+      document.getElementById('weeklyProgressBar').style.width = `${pct}%`;
+
+      const latestW = getLatestWeight();
+      document.getElementById('kpiWeight').textContent = latestW ? `${latestW.weight} kg` : 'Chưa nhập';
+      const bmiInfo = latestW ? calcBMI(latestW.weight, state.profile.heightCm) : null;
+      document.getElementById('kpiBmi').textContent = bmiInfo ? bmiInfo.value : '--';
+      document.getElementById('kpiSessions').textContent = `${state.history.length} buổi`;
+
+      const streaks = calcStreaks();
+      document.getElementById('headerStreakBadge').textContent = `🔥 ${streaks.current} ngày chuỗi`;
+    }
+
+    function badgeClasses(color) {
+      const map = {
+        red: 'border-red-500/30 bg-red-500/15 text-red-300',
+        amber: 'border-amber-500/30 bg-amber-500/15 text-amber-300',
+        emerald: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300',
+        slate: 'border-slate-700 bg-slate-800 text-slate-400'
+      };
+      return map[color] || map.slate;
+    }
+
+    function updateTabsUI() {
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const active = btn.dataset.tab === state.activeTab;
+        if (active) {
+          btn.className = 'tab-btn rounded-xl bg-red-600 px-3 py-2 text-xs font-semibold text-white shadow-sm';
+        } else {
+          btn.className = 'tab-btn rounded-xl px-3 py-2 text-xs font-semibold text-slate-400 hover:bg-slate-800 hover:text-slate-200';
+        }
+      });
+    }
+
+    function updateBreadcrumb(day) {
+      const nav = document.getElementById('breadcrumbNav');
+      const sep1 = document.getElementById('breadcrumbSep1');
+      const dayBtn = document.getElementById('backToDayBtn');
+      const sep2 = document.getElementById('breadcrumbSep2');
+      const curr = document.getElementById('breadcrumbCurrent');
+
+      if (state.activeTab !== 'schedule' || state.view === 'week') {
+        nav.classList.add('hidden');
+        nav.classList.remove('flex');
+        return;
+      }
+
+      nav.classList.remove('hidden');
+      nav.classList.add('flex');
+
+      if (state.view === 'day' && day) {
+        sep1.classList.remove('hidden');
+        dayBtn.classList.add('hidden');
+        sep2.classList.add('hidden');
+        curr.classList.remove('hidden');
+        curr.textContent = day.dayName;
+      } else if (state.view === 'exercises' && day) {
+        sep1.classList.remove('hidden');
+        dayBtn.classList.remove('hidden');
+        dayBtn.textContent = day.dayName;
+        sep2.classList.remove('hidden');
+        curr.classList.remove('hidden');
+        curr.textContent = day.sessionTitle;
+      }
+    }
+
+    function logWorkoutSession(day) {
+      const dateStr = todayISO();
+      const latestW = getLatestWeight();
+      const liftingDone = day.exercises.filter(e => !e.isCardio && state.completed[e.id]).length;
+      const cardioDone = day.exercises.filter(e => e.isCardio && state.completed[e.id]).length;
+
+      state.history.unshift({
+        id: 'hist-' + Date.now(),
+        date: dateStr,
+        dayId: day.id,
+        dayName: day.dayName,
+        sessionTitle: day.sessionTitle,
+        exercisesDone: liftingDone,
+        cardioDone: cardioDone,
+        weightKg: latestW ? latestW.weight : null
+      });
+      saveState();
+      render();
+      showToast(`Đã lưu buổi "${day.sessionTitle}" vào lịch sử & cộng chuỗi!`);
+    }
+
+    let weightChartInstance = null;
+
+    function renderWeightChart() {
+      const canvas = document.getElementById('weightChart');
+      if (!canvas || typeof Chart === 'undefined') return;
+      if (weightChartInstance) {
+        weightChartInstance.destroy();
+        weightChartInstance = null;
+      }
+      const sorted = [...state.weights].sort((a, b) => a.date.localeCompare(b.date));
+      if (!sorted.length) return;
+
+      weightChartInstance = new Chart(canvas, {
+        type: 'line',
+        data: {
+          labels: sorted.map(w => w.date.slice(5)),
+          datasets: [{
+            label: 'Cân nặng (kg)',
+            data: sorted.map(w => w.weight),
+            borderColor: '#ef4444',
+            backgroundColor: 'rgba(239, 68, 68, 0.15)',
+            borderWidth: 2.5,
+            tension: 0.3,
+            fill: true,
+            pointBackgroundColor: '#f59e0b',
+            pointRadius: 4
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { labels: { color: '#cbd5e1', font: { size: 11 } } }
+          },
+          scales: {
+            x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148, 163, 184, 0.1)' } },
+            y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148, 163, 184, 0.1)' } }
+          }
+        }
+      });
+    }
+
+    function buildAutoPlan(dayId, timeMins, energy) {
+      const baseDay = WORKOUT_PLAN.find(d => d.id === dayId) || WORKOUT_PLAN[0];
+      if (baseDay.isRest) {
+        return {
+          title: 'Ngày nghỉ chủ động (Thứ 6)',
+          summary: 'Theo lịch của bạn, Thứ 6 nghỉ hoàn toàn để cơ bắp và hệ thần kinh hồi phục.',
+          lifts: [],
+          cardios: [
+            { name: 'Đi bộ thư giãn ngoài trời (tùy chọn)', duration: '15–20 phút', note: 'Không ép nhịp tim, giữ tinh thần thoải mái.' }
+          ],
+          estCalories: '100 – 150 kcal'
+        };
+      }
+
+      const rawLifts = baseDay.exercises.filter(e => !e.isCardio);
+      const rawCardios = baseDay.exercises.filter(e => e.isCardio);
+      let lifts = rawLifts;
+      let cardios = [];
+
+      if (timeMins <= 55) {
+        lifts = rawLifts.slice(0, 4);
+        cardios = [
+          { name: 'Burpee khởi động chuẩn form', duration: '3–4 cái x 1 hiệp', note: 'Làm nóng toàn thân đầu buổi.' },
+          { name: 'HIIT Đạp xe / Jumping Jacks', duration: '8 phút (30s nhanh / 30s nghỉ)', note: 'Tối ưu đốt mỡ khi quỹ thời gian dưới 1 tiếng.' }
+        ];
+      } else if (timeMins <= 90) {
+        lifts = rawLifts;
+        cardios = rawCardios.map(c => ({ name: c.name, duration: c.reps, note: c.note }));
+      } else {
+        lifts = rawLifts;
+        cardios = [
+          ...rawCardios.map(c => ({ name: c.name, duration: c.reps, note: c.note })),
+          { name: 'Đi bộ dốc Zone 2 mở rộng', duration: '+15 phút', note: 'Tận dụng thời gian rảnh để đẩy mạnh mục tiêu 65% giảm cân.' }
+        ];
+      }
+
+      if (energy === 'low') {
+        lifts = lifts.map(l => ({ ...l, reps: '6–8 reps (Cận thất bại RIR 1)' }));
+      }
+
+      const latestW = getLatestWeight();
+      const weightFactor = latestW ? latestW.weight / 70 : 1;
+      const baseCal = timeMins <= 55 ? 320 : timeMins <= 90 ? 480 : 620;
+      const estCalories = `${Math.round(baseCal * weightFactor)} – ${Math.round((baseCal + 90) * weightFactor)} kcal`;
+
+      return {
+        title: `${baseDay.dayName}: ${baseDay.sessionTitle}`,
+        summary: `Đã tự động điều chỉnh ${lifts.length} bài tạ + ${cardios.length} bài cardio vừa khít quỹ thời gian ${timeMins} phút của bạn.`,
+        lifts,
+        cardios,
+        estCalories
+      };
+    }
+
+    function render() {
+      updateHeaderKPIs();
+      updateTabsUI();
+      const container = document.getElementById('appContent');
+      const day = WORKOUT_PLAN.find(d => d.id === state.selectedDayId);
+      updateBreadcrumb(day);
+
+      if (state.activeTab === 'schedule') {
+        if (state.view === 'week') {
+          container.innerHTML = `
+            <div class="mb-3 flex items-center justify-between">
+              <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-400">Chọn ngày trong tuần</h2>
+              <span class="text-xs text-slate-500">Chạm vào ngày để mở buổi tập</span>
+            </div>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              ${WORKOUT_PLAN.map(d => {
+                const stats = getDayStats(d);
+                const isDone = !d.isRest && stats.done === stats.total && stats.total > 0;
+                return `
+                  <button
+                    type="button"
+                    data-action="select-day"
+                    data-day-id="${d.id}"
+                    class="card-hover flex items-center justify-between rounded-2xl border ${isDone ? 'border-emerald-500/40 bg-emerald-950/20' : 'border-slate-800 bg-slate-900/90 hover:border-red-500/40'} p-4 text-left shadow-sm"
+                  >
+                    <div>
+                      <div class="flex items-center gap-2">
+                        <span class="text-lg font-bold text-white">${d.dayName}</span>
+                        ${isDone ? '<span class="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">Hoàn thành</span>' : ''}
+                      </div>
+                      <span class="mt-1.5 inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${badgeClasses(d.badgeColor)}">
+                        ${d.badge}
+                      </span>
+                    </div>
+                    <div class="flex items-center gap-2 text-slate-400">
+                      ${!d.isRest ? `<span class="text-xs font-medium">${stats.done}/${stats.total}</span>` : ''}
+                      <svg class="h-5 w-5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"></path>
+                      </svg>
+                    </div>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          `;
+        } else if (state.view === 'day' && day) {
+          const stats = getDayStats(day);
+          if (day.isRest) {
+            container.innerHTML = `
+              <div class="rounded-2xl border border-slate-800 bg-slate-900 p-6 text-center shadow-lg">
+                <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-800 text-2xl">🛌</div>
+                <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">${day.dayName}</p>
+                <h2 class="mt-1 text-2xl font-extrabold text-white">${day.sessionTitle}</h2>
+                <p class="mt-2 text-sm text-slate-300">${day.sessionSubtitle}</p>
+                <p class="mt-4 rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs leading-relaxed text-slate-400">
+                  ${day.warmupNote}
+                </p>
+              </div>
+            `;
+          } else {
+            container.innerHTML = `
+              <div class="mb-3">
+                <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-400">${day.dayName} — Buổi tập hôm nay</h2>
+                <p class="mt-0.5 text-xs text-slate-500">Chạm vào thẻ buổi tập để mở bài tạ & cardio</p>
+              </div>
+              <button
+                type="button"
+                data-action="open-exercises"
+                class="card-hover w-full rounded-2xl border border-red-500/30 bg-gradient-to-br from-slate-900 to-red-950/25 p-5 text-left shadow-lg hover:border-red-500/60"
+              >
+                <div class="flex items-start justify-between gap-3">
+                  <div>
+                    <span class="inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${badgeClasses(day.badgeColor)}">
+                      ${day.duration}
+                    </span>
+                    <h3 class="mt-2.5 text-2xl font-extrabold text-white">${day.sessionTitle}</h3>
+                    <p class="mt-1 text-sm text-slate-300">${day.sessionSubtitle}</p>
+                  </div>
+                  <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-600/20 text-red-300">
+                    <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"></path>
+                    </svg>
+                  </div>
+                </div>
+                <div class="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-3 text-xs text-slate-400">
+                  <span>${day.exercises.filter(e => !e.isCardio).length} bài tạ + ${day.exercises.filter(e => e.isCardio).length} bài cardio</span>
+                  <span class="font-semibold text-red-300">Đã xong ${stats.done}/${stats.total} → Xem bài tập</span>
+                </div>
+              </button>
+            `;
+          }
+        } else if (state.view === 'exercises' && day) {
+          const stats = getDayStats(day);
+          const lifts = day.exercises.filter(e => !e.isCardio);
+          const cardios = day.exercises.filter(e => e.isCardio);
+          container.innerHTML = `
+            <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-xl font-extrabold text-white">${day.sessionTitle}</h2>
+                <p class="text-xs text-slate-400">${day.dayName} • ${day.duration} • Đã xong ${stats.done}/${stats.total}</p>
+              </div>
+              <button
+                type="button"
+                data-action="log-session"
+                data-day-id="${day.id}"
+                class="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-md hover:bg-emerald-500"
+              >
+                ✓ Hoàn thành buổi & Ghi chuỗi
+              </button>
+            </div>
+
+            <div class="mb-4 rounded-xl border border-amber-500/25 bg-amber-950/20 px-4 py-3 text-xs leading-relaxed text-amber-200/90">
+              <strong class="font-semibold text-amber-300">Lưu ý đầu buổi:</strong> ${day.warmupNote}
+            </div>
+
+            <h3 class="mb-2.5 text-xs font-bold uppercase tracking-wider text-slate-400">Phần 1 — Tập tạ (2 set chính tới ngưỡng thất bại)</h3>
+            <div class="mb-5 space-y-3">
+              ${lifts.map((ex, idx) => renderExerciseCard(ex, idx + 1)).join('')}
+            </div>
+
+            <h3 class="mb-2.5 text-xs font-bold uppercase tracking-wider text-amber-300">Phần 2 — Cardio đốt mỡ (65% giảm cân)</h3>
+            <div class="space-y-3">
+              ${cardios.map((ex, idx) => renderExerciseCard(ex, idx + 1)).join('')}
+            </div>
+          `;
+        }
+      } else if (state.activeTab === 'auto') {
+        const cfg = state.autoConfig;
+        const plan = buildAutoPlan(cfg.dayId, cfg.timeMins, cfg.energy);
+        const latestW = getLatestWeight();
+        const bmi = latestW ? calcBMI(latestW.weight, state.profile.heightCm) : null;
+
+        container.innerHTML = `
+          <div class="rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-lg">
+            <h2 class="text-lg font-extrabold text-white">⚡ Tự động sắp xếp lịch tập hôm nay</h2>
+            <p class="mt-1 text-xs text-slate-400">
+              Hệ thống tự cân đối bài tạ (2 set thất bại) + bài cardio phù hợp quỹ thời gian & chỉ số cơ thể của bạn.
+            </p>
+
+            <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div>
+                <label class="mb-1 block text-xs font-semibold text-slate-300">Chọn ngày tập</label>
+                <select id="autoDaySelect" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:border-red-500 focus:outline-none">
+                  ${WORKOUT_PLAN.map(d => `<option value="${d.id}" ${cfg.dayId === d.id ? 'selected' : ''}>${d.dayName} (${d.sessionTitle})</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="mb-1 block text-xs font-semibold text-slate-300">Thời gian rảnh hôm nay</label>
+                <select id="autoTimeSelect" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:border-red-500 focus:outline-none">
+                  <option value="45" ${cfg.timeMins == 45 ? 'selected' : ''}>Bận (< 1 tiếng / ~45p)</option>
+                  <option value="90" ${cfg.timeMins == 90 ? 'selected' : ''}>Bình thường (1.5 tiếng)</option>
+                  <option value="115" ${cfg.timeMins == 115 ? 'selected' : ''}>Rảnh (2 tiếng)</option>
+                </select>
+              </div>
+              <div>
+                <label class="mb-1 block text-xs font-semibold text-slate-300">Thể lực hôm nay</label>
+                <select id="autoEnergySelect" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:border-red-500 focus:outline-none">
+                  <option value="high" ${cfg.energy === 'high' ? 'selected' : ''}>Khỏe — Đẩy hết ngưỡng (Failure)</option>
+                  <option value="low" ${cfg.energy === 'low' ? 'selected' : ''}>Hơi mệt — Cận thất bại (RIR 1)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/70 px-4 py-3 text-xs">
+              <span class="text-slate-300">
+                ${bmi ? `BMI hiện tại: <strong class="${bmi.color}">${bmi.value}</strong> (${bmi.category})` : 'Mẹo: Nhập cân nặng ở tab Cân nặng & BMI để tính calo chuẩn hơn.'}
+              </span>
+              <span class="font-bold text-amber-300">Ước tính đốt: ${plan.estCalories}</span>
+            </div>
+          </div>
+
+          <div class="mt-4 rounded-2xl border border-red-500/30 bg-slate-900/90 p-5 shadow-lg">
+            <h3 class="text-base font-extrabold text-white">${plan.title}</h3>
+            <p class="mt-1 text-xs text-slate-400">${plan.summary}</p>
+
+            ${plan.lifts.length ? `
+              <h4 class="mt-4 mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">Bài tạ gợi ý</h4>
+              <ul class="space-y-2 text-xs">
+                ${plan.lifts.map((l, i) => `
+                  <li class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2.5">
+                    <span class="font-semibold text-slate-100">${i + 1}. ${l.name}</span>
+                    <span class="text-red-300">${l.sets} × ${l.reps} • ${l.restLabel}</span>
+                  </li>
+                `).join('')}
+              </ul>
+            ` : ''}
+
+            <h4 class="mt-4 mb-2 text-xs font-bold uppercase tracking-wider text-amber-300">Cardio tự động ghép thêm</h4>
+            <ul class="space-y-2 text-xs">
+              ${plan.cardios.map((c, i) => `
+                <li class="rounded-xl border border-amber-500/20 bg-amber-950/15 px-3 py-2.5">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="font-semibold text-amber-200">${i + 1}. ${c.name}</span>
+                    <span class="font-bold text-white">${c.duration}</span>
+                  </div>
+                  <p class="mt-1 text-[11px] text-slate-400">${c.note}</p>
+                </li>
+              `).join('')}
+            </ul>
+
+            <div class="mt-4 flex justify-end">
+              <button
+                type="button"
+                data-action="jump-to-day"
+                data-day-id="${cfg.dayId}"
+                class="rounded-xl bg-red-600 px-4 py-2 text-xs font-bold text-white hover:bg-red-500"
+              >
+                Mở buổi này để tập & bấm giờ →
+              </button>
+            </div>
+          </div>
+        `;
+      } else if (state.activeTab === 'body') {
+        const latestW = getLatestWeight();
+        const bmi = latestW ? calcBMI(latestW.weight, state.profile.heightCm) : null;
+        const hM = state.profile.heightCm / 100;
+        const idealMin = (18.5 * hM * hM).toFixed(1);
+        const idealMax = (22.9 * hM * hM).toFixed(1);
+        const sortedWeights = [...state.weights].sort((a, b) => b.date.localeCompare(a.date));
+
+        container.innerHTML = `
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <!-- Profile & BMI Card -->
+            <div class="rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-lg">
+              <h2 class="text-base font-extrabold text-white">Chỉ số BMI & Mục tiêu</h2>
+              <div class="mt-3 grid grid-cols-2 gap-3">
+                <div>
+                  <label class="mb-1 block text-xs text-slate-400">Chiều cao (cm)</label>
+                  <input id="heightInput" type="number" min="100" max="250" value="${state.profile.heightCm}" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-semibold text-white focus:border-red-500 focus:outline-none" />
+                </div>
+                <div>
+                  <label class="mb-1 block text-xs text-slate-400">Mục tiêu (kg)</label>
+                  <input id="targetWeightInput" type="number" step="0.1" min="30" max="200" value="${state.profile.targetWeightKg}" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-semibold text-white focus:border-red-500 focus:outline-none" />
+                </div>
+              </div>
+              <div class="mt-4 rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
+                <div class="flex items-baseline justify-between">
+                  <span class="text-xs text-slate-400">BMI hiện tại</span>
+                  <span class="text-2xl font-extrabold ${bmi ? bmi.color : 'text-slate-500'}">${bmi ? bmi.value : '--'}</span>
+                </div>
+                <p class="mt-1 text-xs font-medium ${bmi ? bmi.color : 'text-slate-400'}">
+                  ${bmi ? bmi.category : 'Hãy nhập cân nặng bên cạnh để tính BMI'}
+                </p>
+                <p class="mt-2 border-t border-slate-800 pt-2 text-[11px] text-slate-400">
+                  Mức cân chuẩn (BMI 18.5–22.9): <strong class="text-slate-200">${idealMin} – ${idealMax} kg</strong>
+                </p>
+              </div>
+            </div>
+
+            <!-- Log Weight Form -->
+            <div class="rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-lg">
+              <h2 class="text-base font-extrabold text-white">Ghi cân nặng mỗi ngày</h2>
+              <p class="mt-1 text-xs text-slate-400">Nên cân vào buổi sáng lúc mới ngủ dậy để chính xác nhất.</p>
+              <div class="mt-3 space-y-3">
+                <div>
+                  <label class="mb-1 block text-xs text-slate-400">Ngày</label>
+                  <input id="weightDateInput" type="date" value="${todayISO()}" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-red-500 focus:outline-none" />
+                </div>
+                <div>
+                  <label class="mb-1 block text-xs text-slate-400">Cân nặng (kg)</label>
+                  <input id="weightValueInput" type="number" step="0.1" min="30" max="250" placeholder="Ví dụ: 72.5" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-semibold text-white focus:border-red-500 focus:outline-none" />
+                </div>
+                <button id="saveWeightBtn" type="button" class="w-full rounded-xl bg-red-600 py-2.5 text-xs font-bold text-white hover:bg-red-500">
+                  + Lưu cân nặng hôm nay
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Weight Chart -->
+          <div class="mt-4 rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-lg">
+            <h3 class="mb-3 text-sm font-bold text-white">Biểu đồ thay đổi cân nặng</h3>
+            ${state.weights.length ? `
+              <div class="relative h-64 w-full">
+                <canvas id="weightChart"></canvas>
+              </div>
+            ` : `
+              <p class="rounded-xl border border-dashed border-slate-800 py-8 text-center text-xs text-slate-500">
+                Chưa có dữ liệu cân nặng. Hãy nhập cân nặng đầu tiên của bạn ở trên nhé!
+              </p>
+            `}
+          </div>
+
+          <!-- Weight History Table -->
+          ${sortedWeights.length ? `
+            <div class="mt-4 rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-lg">
+              <h3 class="mb-3 text-sm font-bold text-white">Nhật ký cân nặng (${sortedWeights.length} lần)</h3>
+              <div class="space-y-2">
+                ${sortedWeights.map(w => {
+                  const rowBmi = calcBMI(w.weight, state.profile.heightCm);
+                  return `
+                    <div class="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/60 px-3.5 py-2.5 text-xs">
+                      <div class="flex items-center gap-3">
+                        <span class="font-medium text-slate-400">${w.date}</span>
+                        <span class="text-sm font-bold text-white">${w.weight} kg</span>
+                        ${rowBmi ? `<span class="rounded-md bg-slate-800 px-2 py-0.5 ${rowBmi.color}">BMI ${rowBmi.value}</span>` : ''}
+                      </div>
+                      <button type="button" data-action="delete-weight" data-date="${w.date}" class="text-slate-500 hover:text-red-400">
+                        Xóa
+                      </button>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          ` : ''}
+        `;
+        renderWeightChart();
+      } else if (state.activeTab === 'history') {
+        const streaks = calcStreaks();
+        const totalCardio = state.history.reduce((sum, h) => sum + (h.cardioDone || 0), 0);
+        container.innerHTML = `
+          <div class="grid grid-cols-3 gap-3">
+            <div class="rounded-2xl border border-amber-500/30 bg-amber-950/20 p-4 text-center">
+              <p class="text-xs text-amber-200/80">Chuỗi hiện tại</p>
+              <p class="mt-1 text-2xl font-extrabold text-amber-300">🔥 ${streaks.current}</p>
+              <p class="text-[11px] text-slate-400">ngày (tính cả T6 nghỉ)</p>
+            </div>
+            <div class="rounded-2xl border border-slate-800 bg-slate-900 p-4 text-center">
+              <p class="text-xs text-slate-400">Kỷ lục chuỗi</p>
+              <p class="mt-1 text-2xl font-extrabold text-white">🏆 ${streaks.best}</p>
+              <p class="text-[11px] text-slate-500">ngày dài nhất</p>
+            </div>
+            <div class="rounded-2xl border border-slate-800 bg-slate-900 p-4 text-center">
+              <p class="text-xs text-slate-400">Cardio đã tập</p>
+              <p class="mt-1 text-2xl font-extrabold text-emerald-300">${totalCardio}</p>
+              <p class="text-[11px] text-slate-500">bài hoàn thành</p>
+            </div>
+          </div>
+
+          <div class="mt-4 rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-lg">
+            <div class="mb-3 flex items-center justify-between">
+              <h3 class="text-sm font-bold text-white">Lịch sử các buổi tập (${state.history.length} buổi)</h3>
+              ${state.history.length ? '<button id="clearHistoryBtn" type="button" class="text-xs text-slate-500 hover:text-red-400">Xóa lịch sử</button>' : ''}
+            </div>
+            ${state.history.length ? `
+              <div class="space-y-2.5">
+                ${state.history.map(h => `
+                  <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 text-xs">
+                    <div>
+                      <p class="font-bold text-white">${h.dayName} — ${h.sessionTitle}</p>
+                      <p class="mt-0.5 text-slate-400">Ngày ${h.date} • ${h.exercisesDone} bài tạ • ${h.cardioDone} bài cardio</p>
+                    </div>
+                    <div class="flex items-center gap-3">
+                      ${h.weightKg ? `<span class="rounded-lg bg-slate-800 px-2 py-1 font-semibold text-amber-300">${h.weightKg} kg</span>` : ''}
+                      <button type="button" data-action="delete-history" data-id="${h.id}" class="text-slate-500 hover:text-red-400">Xóa</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            ` : `
+              <p class="rounded-xl border border-dashed border-slate-800 py-8 text-center text-xs text-slate-500">
+                Chưa có buổi tập nào được ghi lại. Hãy vào một buổi tập và bấm <strong>"✓ Hoàn thành buổi & Ghi chuỗi"</strong>!
+              </p>
+            `}
+          </div>
+        `;
+      }
+    }
+
+    function renderExerciseCard(ex, num) {
+      const checked = !!state.completed[ex.id];
+      return `
+        <div class="rounded-2xl border ${checked ? 'border-emerald-500/40 bg-emerald-950/15' : 'border-slate-800 bg-slate-900/90'} p-4 transition-colors">
+          <div class="flex items-start gap-3">
+            <button
+              type="button"
+              data-action="toggle-ex"
+              data-ex-id="${ex.id}"
+              aria-label="Đánh dấu hoàn thành ${ex.name}"
+              class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border ${checked ? 'border-emerald-500 bg-emerald-500 text-slate-950' : 'border-slate-600 bg-slate-800 text-transparent hover:border-red-400'}"
+            >
+              <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"></path>
+              </svg>
+            </button>
+            <div class="min-w-0 flex-1">
+              <h4 class="text-sm font-bold ${checked ? 'text-emerald-200 line-through' : 'text-white'} sm:text-base">
+                ${num}. ${ex.name}
+              </h4>
+              <div class="mt-2 flex flex-wrap gap-2 text-xs">
+                <span class="rounded-lg bg-slate-800 px-2.5 py-1 font-semibold text-slate-200">${ex.sets}</span>
+                <span class="rounded-lg ${ex.isCardio ? 'bg-amber-500/15 text-amber-300' : 'bg-red-500/15 text-red-300'} px-2.5 py-1 font-semibold">${ex.reps}</span>
+                <span class="rounded-lg bg-slate-800/80 px-2.5 py-1 text-slate-300">${ex.restLabel}</span>
+              </div>
+              <p class="mt-2 text-xs text-slate-400">${ex.note}</p>
+              ${ex.restSec > 0 ? `
+                <div class="mt-3">
+                  <button
+                    type="button"
+                    data-action="start-timer"
+                    data-sec="${ex.restSec}"
+                    data-label="Nghỉ sau: ${ex.name}"
+                    class="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-300 hover:bg-amber-500/20"
+                  >
+                    ⏱ Bấm giờ nghỉ (${ex.restLabel.replace('Nghỉ ', '')})
+                  </button>
+                </div>
+              ` : ''}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // Tab switching
+    document.getElementById('mainTabs').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-tab]');
+      if (!btn) return;
+      state.activeTab = btn.dataset.tab;
+      render();
+    });
+
+    // Dynamic content delegation
+    const appContent = document.getElementById('appContent');
+    appContent.addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+
+      if (btn.id === 'saveWeightBtn') {
+        const dateVal = document.getElementById('weightDateInput').value || todayISO();
+        const wVal = parseFloat(document.getElementById('weightValueInput').value);
+        if (!wVal || wVal < 30 || wVal > 250) {
+          showToast('Vui lòng nhập số cân hợp lệ (30–250 kg)!');
+          return;
+        }
+        const existingIdx = state.weights.findIndex(w => w.date === dateVal);
+        if (existingIdx >= 0) {
+          state.weights[existingIdx].weight = wVal;
+        } else {
+          state.weights.push({ date: dateVal, weight: wVal });
+        }
+        saveState();
+        render();
+        showToast(`Đã lưu ${wVal} kg cho ngày ${dateVal}!`);
+        return;
+      }
+
+      if (btn.id === 'clearHistoryBtn') {
+        state.history = [];
+        saveState();
+        render();
+        showToast('Đã xóa toàn bộ lịch sử buổi tập.');
+        return;
+      }
+
+      const action = btn.dataset.action;
+      if (!action) return;
+
+      if (action === 'select-day') {
+        state.selectedDayId = btn.dataset.dayId;
+        state.view = 'day';
+        render();
+      } else if (action === 'open-exercises') {
+        state.view = 'exercises';
+        render();
+      } else if (action === 'toggle-ex') {
+        const id = btn.dataset.exId;
+        state.completed[id] = !state.completed[id];
+        saveState();
+        render();
+      } else if (action === 'start-timer') {
+        const sec = parseInt(btn.dataset.sec, 10);
+        if (sec > 0) startTimer(sec, btn.dataset.label);
+      } else if (action === 'log-session') {
+        const targetDay = WORKOUT_PLAN.find(d => d.id === btn.dataset.dayId);
+        if (targetDay) logWorkoutSession(targetDay);
+      } else if (action === 'jump-to-day') {
+        state.activeTab = 'schedule';
+        state.selectedDayId = btn.dataset.dayId;
+        const d = WORKOUT_PLAN.find(x => x.id === state.selectedDayId);
+        state.view = d && d.isRest ? 'day' : 'exercises';
+        render();
+      } else if (action === 'delete-weight') {
+        state.weights = state.weights.filter(w => w.date !== btn.dataset.date);
+        saveState();
+        render();
+        showToast('Đã xóa dòng cân nặng.');
+      } else if (action === 'delete-history') {
+        state.history = state.history.filter(h => h.id !== btn.dataset.id);
+        saveState();
+        render();
+        showToast('Đã xóa buổi tập khỏi lịch sử.');
+      }
+    });
+
+    appContent.addEventListener('change', (e) => {
+      const t = e.target;
+      if (t.id === 'autoDaySelect') {
+        state.autoConfig.dayId = t.value;
+        render();
+      } else if (t.id === 'autoTimeSelect') {
+        state.autoConfig.timeMins = parseInt(t.value, 10);
+        render();
+      } else if (t.id === 'autoEnergySelect') {
+        state.autoConfig.energy = t.value;
+        render();
+      } else if (t.id === 'heightInput') {
+        const val = parseFloat(t.value);
+        if (val >= 100 && val <= 250) {
+          state.profile.heightCm = val;
+          saveState();
+          render();
+        }
+      } else if (t.id === 'targetWeightInput') {
+        const val = parseFloat(t.value);
+        if (val >= 30 && val <= 200) {
+          state.profile.targetWeightKg = val;
+          saveState();
+          render();
+        }
+      }
+    });
+
+    document.getElementById('backToWeekBtn').addEventListener('click', () => {
+      state.view = 'week';
+      state.selectedDayId = null;
+      render();
+    });
+
+    document.getElementById('backToDayBtn').addEventListener('click', () => {
+      state.view = 'day';
+      render();
+    });
+
+    document.getElementById('resetProgressBtn').addEventListener('click', () => {
+      state.completed = {};
+      saveState();
+      stopTimer();
+      render();
+      showToast('Đã đặt lại các tick bài tập tuần mới!');
+    });
+
+    document.getElementById('timerToggleBtn').addEventListener('click', () => {
+      if (timerRemaining <= 0) {
+        stopTimer();
+        return;
+      }
+      timerRunning = !timerRunning;
+      document.getElementById('timerToggleBtn').textContent = timerRunning ? 'Tạm dừng' : 'Tiếp tục';
+    });
+
+    document.getElementById('timerStopBtn').addEventListener('click', stopTimer);
+
+    // Backup Modal
+    const backupModal = document.getElementById('backupModal');
+    const progressCodeInput = document.getElementById('progressCodeInput');
+
+    function encodeAll() {
+      const payload = {
+        completed: state.completed,
+        profile: state.profile,
+        weights: state.weights,
+        history: state.history
+      };
+      return btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
+    }
+
+    function openBackupModal() {
+      progressCodeInput.value = encodeAll();
+      backupModal.classList.remove('hidden');
+      backupModal.classList.add('flex');
+    }
+
+    function closeBackupModal() {
+      backupModal.classList.add('hidden');
+      backupModal.classList.remove('flex');
+    }
+
+    document.getElementById('backupBtn').addEventListener('click', openBackupModal);
+    document.getElementById('closeBackupModalBtn').addEventListener('click', closeBackupModal);
+    backupModal.addEventListener('click', (e) => {
+      if (e.target === backupModal) closeBackupModal();
+    });
+
+    document.getElementById('copyCodeBtn').addEventListener('click', () => {
+      const code = encodeAll();
+      progressCodeInput.value = code;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(code).then(() => showToast('Đã sao chép mã sao lưu!')).catch(() => {
+          progressCodeInput.select();
+          document.execCommand('copy');
+          showToast('Đã sao chép mã sao lưu!');
+        });
+      } else {
+        progressCodeInput.select();
+        document.execCommand('copy');
+        showToast('Đã sao chép mã sao lưu!');
+      }
+    });
+
+    document.getElementById('restoreCodeBtn').addEventListener('click', () => {
+      try {
+        const raw = progressCodeInput.value.trim();
+        const parsed = raw.startsWith('{')
+          ? JSON.parse(raw)
+          : JSON.parse(decodeURIComponent(escape(atob(raw))));
+        state = { ...getDefaultState(), ...parsed };
+        saveState();
+        render();
+        closeBackupModal();
+        showToast('Đã khôi phục toàn bộ dữ liệu!');
+      } catch (e) {
+        showToast('Mã sao lưu không hợp lệ!');
+      }
+    });
+
+    document.getElementById('downloadBackupBtn').addEventListener('click', () => {
+      const payload = {
+        completed: state.completed,
+        profile: state.profile,
+        weights: state.weights,
+        history: state.history
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'archer_fitness_backup.json';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Đã tải file sao lưu!');
+    });
+
+    document.getElementById('uploadBackupInput').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result || '{}'));
+          state = { ...getDefaultState(), ...parsed };
+          saveState();
+          render();
+          closeBackupModal();
+          showToast('Đã nạp dữ liệu từ file!');
+        } catch (err) {
+          showToast('File sao lưu không hợp lệ!');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    render();
+  </script>
+</body>
+</html>
